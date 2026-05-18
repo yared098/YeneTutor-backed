@@ -1,3 +1,4 @@
+;  
 const broadcast = require("../websocket/broadcast");
 const {
   rooms,
@@ -7,32 +8,57 @@ const {
 
 module.exports = function joinHandler(ws, data) {
   const roomId = data.roomId;
+  const role = data.role || "student";
+
+  if (!roomId) {
+    console.log("❌ joinHandler: missing roomId");
+    return;
+  }
 
   ws.roomId = roomId;
-  ws.role = data.role;
+  ws.role = role;
 
+  // 🔥 Create room if not exists
   if (!rooms[roomId]) {
     rooms[roomId] = new Set();
   }
 
+  // 🔥 Add client to room
   rooms[roomId].add(ws);
 
-  if (roomHistory[roomId]) {
-    ws.send(JSON.stringify({
-      type: "history",
-      data: roomHistory[roomId],
-    }));
+  console.log(`👥 ${role} joined room: ${roomId}`);
+
+  // 🔥 Send previous drawing history (if exists)
+  if (roomHistory[roomId] && roomHistory[roomId].length > 0) {
+    ws.send(
+      JSON.stringify({
+        type: "history",
+        data: roomHistory[roomId],
+      })
+    );
   }
 
+  // 🔥 Send shared content (if exists)
   if (sharedContent[roomId]) {
-    ws.send(JSON.stringify({
-      type: "shared_content",
-      data: sharedContent[roomId],
-    }));
+    ws.send(
+      JSON.stringify({
+        type: "shared_content",
+        data: sharedContent[roomId],
+      })
+    );
   }
 
-  broadcast(roomId, {
-    type: "system",
-    message: `${ws.role} joined`,
-  }, ws);
+  // 🔥 Notify others in room (SAFE broadcast)
+  if (typeof broadcast === "function") {
+    broadcast(
+      roomId,
+      {
+        type: "system",
+        message: `${role} joined`,
+      },
+      ws
+    );
+  } else {
+    console.log("❌ broadcast is not defined or not a function");
+  }
 };
